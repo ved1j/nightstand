@@ -1,5 +1,5 @@
 // Network first, so updates arrive; the saved copy is used when there is no signal.
-const CACHE = 'nightstand-2';
+const CACHE = 'nightstand-3';
 const FILES = ['./', 'index.html', 'demo.html', 'demo.js', 'style.css', 'app.js', 'core.js', 'qr.js', 'transfer.js', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('nightstand-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

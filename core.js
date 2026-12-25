@@ -12,10 +12,16 @@ export const DEFAULT_FEVER_F = 100.4; // CDC: call right away at 100.4 F (38 C) 
 export const SYMPTOMS = {
   chills: 'Chills', nausea: 'Nausea', vomit: 'Vomiting', diarrhea: 'Diarrhea', pain: 'Pain',
   mouth: 'Mouth sores', cough: 'Cough or sore throat', rash: 'Rash', urine: 'Painful or bloody urine',
-  line: 'Redness at port or line', tired: 'Fatigue',
+  line: 'Redness at port or line', tired: 'Fatigue', numb: 'Tingling or pain from cold',
 };
 // Signs of infection NCI lists as reasons to call the care team during treatment.
 export const CALL_SYMPTOMS = new Set(['chills', 'diarrhea', 'mouth', 'cough', 'rash', 'urine', 'line']);
+// What to have done before the roads close. Shared, so two people do not both assume.
+export const STORM_LIST = {
+  team: 'Asked the care team what to do if we cannot travel', power: 'Phones and a power bank are charged',
+  fridge: 'Asked how to store refrigerated medicines without power', warm: 'Blankets, warm layers and room-temperature drinks are out',
+  co: 'Carbon monoxide alarm works on batteries', log: 'Everyone has the latest log',
+};
 export const LEVELS = ['', 'mild', 'moderate', 'severe'];
 
 const KNOWN = [
@@ -23,6 +29,7 @@ const KNOWN = [
   [/percocet|endocet/i, ['oxycodone', 'acetaminophen']],
   [/norco|vicodin/i, ['hydrocodone', 'acetaminophen']],
   [/nyquil/i, ['acetaminophen', 'dextromethorphan', 'doxylamine']],
+  [/dayquil/i, ['acetaminophen', 'dextromethorphan', 'phenylephrine']],
   [/excedrin/i, ['acetaminophen', 'aspirin', 'caffeine']],
   [/advil|motrin|ibuprofen/i, ['ibuprofen']],
   [/aleve|naproxen/i, ['naproxen']],
@@ -71,7 +78,7 @@ export function validEvent(e) {
     case 'temp': return num(e.f, 80, 115);
     case 'med': return str(e.m, 24) && (e.o === undefined || ids(e.o));
     case 'sym': return Object.hasOwn(SYMPTOMS, e.s) && Number.isInteger(e.l) && num(e.l, 1, 3);
-    case 'note': return str(e.x, 600) && (e.q === undefined || e.q === 1);
+    case 'note': return str(e.x, 600) && (e.q === undefined || e.q === 1) && (e.v === undefined || e.v === 1);
     case 'pass': return true;
     case 'call': return str(e.x, 600);
     case 'void': return str(e.r, 24);
@@ -79,6 +86,10 @@ export function validEvent(e) {
     case 'set':
       if (!str(e.key, 48)) return false;
       if (e.key.startsWith('cap:')) return num(e.v, 0, 1e5);
+      if (e.key.startsWith('left:')) return num(e.v, 0, 1000);
+      if (e.key.startsWith('ready:')) return Object.hasOwn(STORM_LIST, e.key.slice(6)) && (e.v === 0 || e.v === 1);
+      if (e.key === 'storm') return num(e.v, 0, 14);
+      if (e.key === 'avoidcold') return e.v === 0 || e.v === 1;
       if (e.key.startsWith('med:')) return validMed(e.v);
       if (e.key.startsWith('who:')) return str(e.v, 40);
       if (e.key === 'fever') return num(e.v, 99, 101);
@@ -108,7 +119,8 @@ export function fold(events) {
       if (!w || e.c > w.c || (e.c === w.c && e.i > w.i)) winners.set(e.key, e);
     }
   }
-  const settings = { fever: DEFAULT_FEVER_F }, meds = {}, people = {}, caps = new Map(), heard = new Map();
+  const settings = { fever: DEFAULT_FEVER_F }, meds = {}, people = {}, caps = new Map(), heard = new Map(), counted = new Map(), ready = new Map();
+  let storm = null;
   for (const e of events) if (e.k === 'pass' && e.t > (heard.get(e.w) || 0)) heard.set(e.w, e.t);
   for (const [key, e] of winners) {
     // Removed medicines stay resolvable so old doses still have a name and still count.
@@ -120,12 +132,40 @@ export function fold(events) {
       }
     } else if (key.startsWith('who:')) people[key.slice(4)] = e.v;
     else if (key.startsWith('cap:')) { if (e.v > 0) caps.set(key.slice(4), e.v); }
+    else if (key.startsWith('left:')) counted.set(key.slice(5), { n: e.v, t: e.t, w: e.w });
+    else if (key.startsWith('ready:')) { if (e.v) ready.set(key.slice(6), { t: e.t, w: e.w }); }
+    else if (key === 'storm') { if (e.v > 0) storm = { days: e.v, until: e.t + e.v * DAY }; }
     else settings[key] = e.v;
   }
   const log = events.filter(e => ['temp', 'med', 'sym', 'note', 'call'].includes(e.k) && !voided.has(e.i))
     .sort((a, b) => a.t - b.t || (a.i < b.i ? -1 : 1));
-  return { settings, meds, people, caps, heard, log, acked, winners: [...winners.values()] };
+  return { settings, meds, people, caps, heard, counted, ready, storm, log, acked, winners: [...winners.values()] };
 }
+
+/* ---------- winter ---------- */
+export const COLD_DAYS = 5; // MedlinePlus, oxaliplatin: avoid cold for five days after each dose
+// null: nobody was told to avoid cold. day is null when no treatment date is set.
+export function coldGuard(state, now) {
+  if (!state.settings.avoidcold) return null;
+  const day = daysSince(state.settings.last, now);
+  return { day, active: day === null || day <= COLD_DAYS };
+}
+export const activeStorm = (state, now) => (state.storm && now < state.storm.until ? state.storm : null);
+// Preparations go stale, so a tick only counts for a week.
+export const isReady = (state, key, now) => { const r = state.ready.get(key); return r && now - r.t < 7 * DAY ? r : null; };
+
+// Doses left: the last count, minus every dose any phone logged since. The need
+// assumes the most the label allows, so it errs toward asking for a refill early.
+export function supply(state, medId, now) {
+  const med = state.meds[medId], c = state.counted.get(medId), storm = activeStorm(state, now);
+  if (!med || !c) return null;
+  const used = state.log.filter(e => e.k === 'med' && e.m === medId && e.t > c.t && e.t <= now + 60).length;
+  const left = Math.max(0, c.n - used), byGap = med.g > 0 ? 24 / med.g : Infinity, perDay = Math.min(med.x || Infinity, byGap);
+  if (!Number.isFinite(perDay)) return { left, need: 0, short: 0, perDay: 0 };
+  const need = storm ? Math.ceil(perDay * (storm.until - now) / DAY) : 0;
+  return { left, need, short: Math.max(0, need - left), perDay };
+}
+export const recentFlu = (state, now) => [...state.log].reverse().find(e => e.k === 'note' && e.v && e.t <= now + 60 && now - e.t < 7 * DAY) || null;
 
 /* ---------- medicine rules ---------- */
 const shares = (a, b) => !!a && !!b && (a.id === b.id ? [a.n] : a.a.filter(x => b.a.includes(x)));
@@ -313,6 +353,14 @@ export function callScript(state, now, unit = 'F') {
   }).join('; ') + '.' : 'No medicines have been logged in the past day.');
   const sy = new Map();
   recent.filter(e => e.k === 'sym').forEach(e => sy.set(e.s, e));
+  const flu = recentFlu(state, now);
+  if (flu) out.push(`${s.patient || 'The patient'} was near someone who has or may have flu, logged at ${when(flu.t, now)}. Should we ask about antiviral medicine?`);
   if (sy.size) out.push('Symptoms: ' + [...sy.values()].map(e => `${LEVELS[e.l]} ${SYMPTOMS[e.s].toLowerCase()} at ${when(e.t, now)}`).join('; ') + '.');
+  if (coldGuard(state, now)?.active) out.push('We were told to avoid cold after treatment.');
+  if (activeStorm(state, now)) {
+    out.push('We are dealing with a winter storm and may not be able to travel. If we need to be seen, where should we go, and how do we get there?');
+    const low = Object.values(state.meds).filter(m => !m.removed && supply(state, m.id, now)?.short > 0);
+    if (low.length) out.push(`We may run out of ${low.map(m => `${m.n} (${supply(state, m.id, now).left} left)`).join(' and ')} before the roads clear.`);
+  }
   return out;
 }

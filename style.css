@@ -1,10 +1,10 @@
 :root{color-scheme:light dark;
   --bg:#edf1f7;--card:#fff;--ink:#1b2544;--soft:#55607f;--line:#d3dae8;--brand:#23305c;--on-brand:#fff;
-  --tint:#e1e7f4;--red:#a61b2b;--red-bg:#fde9ea;--amber:#7a4a00;--amber-bg:#fff0cf;--lamp:#f4c95d;--wait:#b9c6e8;--clash:#c42338;--clash-a:#c4233859;
+  --tint:#e1e7f4;--red:#a61b2b;--red-bg:#fde9ea;--amber:#7a4a00;--amber-bg:#fff0cf;--lamp:#f4c95d;--wait:#b9c6e8;--frost:#d8eef6;--frost-ink:#0d4a63;--clash:#c42338;--clash-a:#c4233859;
   font:17px/1.45 ui-rounded,"SF Pro Rounded","Nunito",system-ui,sans-serif}
 @media(prefers-color-scheme:dark){:root{
   --bg:#11172b;--card:#1b2340;--ink:#eef1fa;--soft:#aab4d2;--line:#323d64;--brand:#f4c95d;--on-brand:#1b2544;
-  --tint:#28325a;--red:#ffb0b5;--red-bg:#4a1c2a;--amber:#ffd98a;--amber-bg:#43340f;--wait:#465590;--clash:#ff8c96;--clash-a:#ff8c9666}}
+  --tint:#28325a;--red:#ffb0b5;--red-bg:#4a1c2a;--amber:#ffd98a;--amber-bg:#43340f;--wait:#465590;--frost:#17405a;--frost-ink:#a9e1f7;--clash:#ff8c96;--clash-a:#ff8c9666}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
@@ -25,6 +25,10 @@ header>div{min-width:0;overflow-wrap:anywhere}a{color:inherit}header button{flex
 .stack{display:grid;gap:12px}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 auto}
 .alert{border-radius:18px;padding:16px;display:grid;gap:12px}
 .alert.red{background:var(--red-bg)}.alert.red h2{color:var(--red)}
+.alert.frost{background:var(--frost)}.alert.frost h2{color:var(--frost-ink)}
+summary{cursor:pointer;min-height:44px;display:list-item;padding-top:10px;font-weight:600}.alert.frost{gap:4px;padding-bottom:6px}.alert.frost details p{padding-bottom:10px}
+.supply{display:flex;justify-content:space-between;gap:4px 14px;flex-wrap:wrap}.supply>*{min-width:0;overflow-wrap:anywhere}
+.check{display:flex;align-items:center;gap:12px;font-weight:500;min-height:48px}.check input{flex:none;width:26px;min-height:26px;height:26px;margin:0;accent-color:var(--brand)}.check small{display:block}
 .alert.amber{background:var(--amber-bg)}.alert.amber h2{color:var(--amber)}
 .med{background:var(--card);border-radius:16px;padding:12px 12px 12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .med>div{min-width:0;overflow-wrap:anywhere}.med .wait{color:var(--amber);font-weight:600}

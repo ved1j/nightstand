@@ -46,7 +46,7 @@ function sheet(title, ...kids) {
   d.replaceChildren(h('div', { class: 'head' }, h('h1', { id: 'sheet-title' }, title), h('button', { onclick: close }, 'Close')), h('div', { class: 'stack' }, kids));
   if (!d.open) d.showModal(); d.scrollTop = 0;
 }
-function close() { $('#sheet').close(); }
+function close() { $('#sheet').close(); render(); }
 $('#sheet').addEventListener('close', () => render());
 const field = (label, input, hint) => h('label', null, label, input, hint && h('small', null, hint));
 const errorLine = () => h('p', { class: 'err', role: 'alert' });
@@ -88,6 +88,7 @@ function render() {
     h('button', { class: 'danger', onclick: () => callSheet() }, 'Call the care team')));
   for (const c of conflicts) kids.push(conflictCard(s, c, t));
 
+  kids.push(coldCard(s, t));
   if (s.log.length) kids.push(chart(s, t));
   kids.push(freshCard(s, t));
   const meds = Object.values(s.meds).filter(m => !m.removed).sort((a, b) => a.n.localeCompare(b.n));
@@ -104,6 +105,7 @@ function render() {
   kids.push(h('div', { class: 'logs' },
     h('button', { onclick: () => tempSheet() }, 'Temperature'), h('button', { onclick: symptomSheet }, 'Symptom'), h('button', { onclick: noteSheet }, 'Note')));
 
+  kids.push(winterCard(s, t));
   if (s.log.length) kids.push(h('section', null, h('div', { class: 'between' }, h('h2', null, 'Everything logged'), h('button', { onclick: () => summarySheet() }, 'Visit summary')), timeline(s, t)));
   kids.push(h('p', { class: 'small soft' }, 'Nightstand keeps a record. It does not give medical advice or decide whether a dose is safe. For an emergency, call 911 or your local number.'),
     h('div', { class: 'dock' }, h('button', { class: 'primary', onclick: () => pass() }, 'Pass the log')));
@@ -191,6 +193,62 @@ function removeSheet(s, e, t) {
   sheet('Remove this entry?', h('ul', { class: 'log' }, entry(s, e, t)),
     h('p', null, e.k === 'med' ? 'Only remove a dose that was never given. It will stop counting toward the timing checks on every phone.' : 'It will disappear from every phone the next time you pass the log.'),
     h('button', { class: 'danger', onclick: () => { record('void', { r: e.i }); close(); } }, 'Remove entry'));
+}
+
+/* ---------- winter ---------- */
+function coldCard(s, t) {
+  const g = C.coldGuard(s, t); if (!g) return null;
+  const name = s.settings.patient || 'them';
+  if (!g.active) return h('section', { class: 'alert frost' }, h('h2', null, 'Cold may still hurt'),
+    h('p', null, `The last treatment was ${g.day} days ago. The usual advice is to avoid cold for ${C.COLD_DAYS} days. Keep going if the care team said longer.`));
+  return h('section', { class: 'alert frost' }, h('h2', null, `Keep ${name} away from cold`),
+    h('p', null, 'Room-temperature food and drink only. Nothing cold to the touch. Outside: hat, gloves, and a scarf over the mouth and nose.'),
+    h('details', { class: 'small' }, h('summary', null, g.day === null ? 'How long, and when to call' : `${g.day === 0 ? 'Treatment was today' : `Day ${g.day} of ${C.COLD_DAYS}`}. When to call`),
+      h('p', null, `The usual advice is to avoid cold for ${C.COLD_DAYS} days after each dose, unless the care team said longer. ${g.day === null ? 'Add the last treatment date in Set up to count the days. ' : ''}Throat tightness, or trouble breathing or swallowing: call the care team right away. If they are struggling to breathe, call 911.`)));
+}
+function supplyText(m, x) {
+  return x.short ? `${x.left} left. Could need up to ${x.need} by then` : `${x.left} left. Covers the most you could need (${x.need})`;
+}
+function winterCard(s, t) {
+  const storm = C.activeStorm(s, t), flu = h('button', { onclick: fluSheet }, 'Near someone with flu');
+  if (!storm) return h('section', { class: 'stack' }, h('h2', null, 'Winter'), h('div', { class: 'row' }, h('button', { onclick: stormSheet }, 'Plan for a storm'), flu));
+  const meds = Object.values(s.meds).filter(m => !m.removed).map(m => [m, C.supply(s, m.id, t)]).sort((a, b) => (b[1]?.short || 0) - (a[1]?.short || 0));
+  const some = meds.filter(([, x]) => x), low = some.filter(([, x]) => x.short), all = Object.keys(C.STORM_LIST), done = all.filter(k => C.isReady(s, k, t));
+  return h('section', { class: 'chart' }, h('div', { class: 'between' }, h('h2', null, 'Storm plan'), h('span', { class: 'small soft' }, `until ${new Date(storm.until * 1000).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}`)),
+    low.length > 0 && h('div', { class: 'alert amber' }, h('h2', null, `${low.map(([m]) => m.n).join(' and ')} may run out`), h('p', null, 'Ask the pharmacy or care team about a refill before travel gets harder.')),
+    some.map(([m, x]) => h('p', { class: 'supply' }, h('strong', null, m.n), h('span', { class: x.short ? 'hot' : 'soft' }, supplyText(m, x)))),
+    some.length < meds.length && h('p', { class: 'small soft' }, `Not counted: ${meds.filter(([, x]) => !x).map(([m]) => m.n).join(', ')}`),
+    h('p', null, `${done.length} of ${all.length} things ready`),
+    h('div', { class: 'row' }, h('button', { onclick: stormSheet }, 'Open the plan'), flu));
+}
+function stormSheet() {
+  const s = state(), t = now(), storm = C.activeStorm(s, t), meds = Object.values(s.meds).filter(m => !m.removed), err = errorLine(); let days = null;
+  const counts = meds.map(m => { const v = C.supply(s, m.id, t)?.left ?? ''; return [m, String(v), h('input', { type: 'number', min: 0, max: 1000, step: 1, inputmode: 'numeric', value: v })]; });
+  sheet('Storm plan', h('p', null, 'Count what is in the house now. Every dose logged on any phone is taken off the count.'),
+    choose(storm ? 'Change how long you might be stuck, from today' : 'How long might you be stuck at home?', [[1, '1 day'], [3, '3 days'], [5, '5 days'], [7, '7 days']], null, k => { days = k; }),
+    counts.length > 0 ? counts.map(([m, , i]) => field(`Doses of ${m.n} left`, i, m.d ? `One dose is ${m.d}.` : undefined)) : h('p', { class: 'soft' }, 'Add your medicines first to count them here.'),
+    err, h('button', { class: 'primary', onclick: () => {
+      if (!days && !storm) return void (err.textContent = 'Choose how many days.');
+      const bad = counts.find(([, , i]) => i.validity.badInput || (i.value !== '' && !(Number.isInteger(+i.value) && +i.value >= 0 && +i.value <= 1000)));
+      if (bad) return void (err.textContent = `The count for ${bad[0].n} must be a whole number.`);
+      if (days) record('set', { key: 'storm', v: days });
+      for (const [m, was, i] of counts) if (i.value !== '' && i.value !== was) record('set', { key: 'left:' + m.id, v: +i.value });
+      close();
+    } }, 'Save plan'),
+    h('hr'), h('h2', null, 'Before the roads close'), h('p', { class: 'hint' }, 'Ticks save right away, and everyone sees them after the next pass.'),
+    Object.entries(C.STORM_LIST).map(([k, words]) => {
+      const box = h('input', { type: 'checkbox' }), by1 = h('small'), show = () => { const r = C.isReady(state(), k, now()); box.checked = !!r; by1.textContent = r ? `Done by ${by(state(), r.w)}` : ''; };
+      box.addEventListener('change', () => { record('set', { key: 'ready:' + k, v: box.checked ? 1 : 0 }); show(); }); show();
+      return h('label', { class: 'check' }, box, h('span', null, words, by1));
+    }),
+    h('p', { class: 'small soft' }, 'Run a generator, grill or camp stove only outdoors, at least 20 feet from windows and doors.'),
+    storm && h('button', { class: 'plain', onclick: () => { record('set', { key: 'storm', v: 0 }); close(); } }, 'The storm is over'));
+}
+function fluSheet() {
+  const name = state().settings.patient || 'They';
+  sheet('Near someone with flu', h('p', null, 'People in cancer treatment have a higher risk of serious flu. CDC says to ask the doctor about antiviral medicine after contact with someone who has or may have flu, if there was chemo or radiation in the past month.'),
+    h('button', { class: 'primary', onclick: () => { if (record('note', { x: `${name} was near someone who has or may have flu.`, v: 1 })) callSheet('Ask about antiviral medicine now, before symptoms start.'); } }, 'Log it and see what to say'),
+    h('button', { onclick: close }, 'Cancel'));
 }
 
 /* ---------- logging ---------- */
@@ -294,11 +352,12 @@ function setup() {
     treatment: h('input', { value: g.treatment || '', maxlength: 80 }), last: h('input', { type: 'date', value: g.last || '' }),
     you: h('input', { value: s.people[me.dev] || '', maxlength: 30 }), fever: h('input', { inputmode: 'decimal', value: unit() === 'C' ? C.toC(g.fever).toFixed(1) : g.fever.toFixed(1) }),
   };
-  let u = unit(); const shownFever = f.fever.value;
+  let u = unit(), avoid = g.avoidcold || 0; const shownFever = f.fever.value;
   const meds = Object.values(s.meds).filter(m => !m.removed);
   const caps = [...new Set(meds.flatMap(m => m.a.filter(a => C.amountOf(m, a))))].map(a => [a, h('input', { inputmode: 'numeric', value: s.caps.get(a) || '' })]);
   sheet('Set up', field('Who are you caring for?', f.patient, 'A first name or nickname is enough.'), field('Care team number, day and night', f.phone),
     field('Treatment', f.treatment, 'As you would say it to a nurse. Optional.'), field('Last treatment date', f.last),
+    choose('Did the care team say to avoid cold after treatment?', [[0, 'No'], [1, 'Yes']], avoid, k => { avoid = k; }), h('p', { class: 'hint' }, 'Common with oxaliplatin. Every caregiver will see a reminder.'),
     field(`Call the team at (°${u})`, f.fever, 'CDC advice during chemo is 100.4 °F (38 °C). Change it only if your care team gave you a different number.'),
     field('Your name', f.you), choose('Show temperatures in', [['F', '°F'], ['C', '°C']], u, k => { u = k; }),
     caps.length > 0 && [h('hr'), h('h2', null, 'Most in 24 hours'), h('p', { class: 'hint' }, 'Only if the care team gave you a number. Nightstand adds up every product that contains it.'), caps.map(([a, i]) => field(`${a}, mg`, i))], err,
@@ -310,6 +369,7 @@ function setup() {
       if (capVals.some(([, n]) => !(n >= 0 && n <= 1e5))) return void (err.textContent = 'The most in 24 hours must be a number of milligrams, or blank.');
       for (const [a, n] of capVals) if (n !== (s.caps.get(a) || 0)) record('set', { key: 'cap:' + a, v: n });
       for (const k of ['patient', 'phone', 'treatment', 'last']) if (f[k].value.trim() !== (g[k] || '')) record('set', { key: k, v: f[k].value.trim() });
+      if (avoid !== (g.avoidcold || 0)) record('set', { key: 'avoidcold', v: avoid });
       if (fv !== g.fever) record('set', { key: 'fever', v: fv });
       if (f.you.value.trim() !== s.people[me.dev]) record('set', { key: 'who:' + me.dev, v: f.you.value.trim() });
       me.unit = u; save(); close();
@@ -415,7 +475,7 @@ function welcome() {
   document.title = 'Nightstand';
   $('#app').replaceChildren(h('div', { class: 'lamp' }, h('img', { src: 'icon.svg', alt: '' })),
     h('div', { class: 'stack' }, h('h1', null, 'One care log for everyone taking turns'),
-      h('p', null, 'For families caring for someone in cancer treatment at home. Log doses, temperatures and symptoms, then pass the log to whoever is up next. It works without an account or a signal.')),
+      h('p', null, 'For families caring for someone in cancer treatment at home. Log doses, temperatures and symptoms, then pass the log to whoever is up next. It keeps working when a winter storm takes out the signal.')),
     h('div', { class: 'stack' }, h('button', { class: 'primary', onclick: () => {
       me = { v: 1, key: T.newKey(), dev: device(), unit: 'F', events: [] }; if (save()) { keep(); render(); setup(); }
     } }, 'Start a log'), h('button', { onclick: receiveSheet }, 'I was sent an invite'), h('a', { class: 'btn', href: 'demo.html' }, 'See it on two phones')),

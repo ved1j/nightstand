@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nightstand: two phones, one night</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+<title>Nightstand: two phones, one snowed-in night</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
 <style>
 .wrap{max-width:1180px;margin:auto;padding:28px 20px;display:grid;grid-template-columns:minmax(230px,1fr) minmax(0,390px) minmax(0,390px);gap:26px;align-items:start}
 .guide{display:grid;gap:18px;position:sticky;top:28px}.guide ol{margin:0;padding-left:1.3em;display:grid;gap:12px}
@@ -11,12 +11,12 @@ figure{margin:0;display:grid;gap:8px}figcaption{font-weight:700}
 iframe{width:100%;height:min(780px,calc(100dvh - 100px));min-height:520px;border:8px solid #1b2544;border-radius:34px;background:var(--bg)}
 @media(max-width:940px){.wrap{grid-template-columns:1fr}.guide{position:static}iframe{height:680px}}
 </style></head><body><div class="wrap">
-<section class="guide"><h1>Two phones, one night</h1>
-<p>Ana and Sam take turns caring for Maya, who is on chemo. Sam was up earlier, and his phone has no signal. This is made-up data.</p>
+<section class="guide"><h1>Two phones, one snowed-in night</h1>
+<p>Ana and Sam take turns caring for Maya, who is on a chemo that makes cold painful. Snow has closed the roads and knocked out the signal. Sam was up earlier. This is made-up data.</p>
 <ol><li><b>Ana gives Tylenol.</b> On Ana's phone, press Give next to Tylenol. Log a temperature of 99.1, then log the dose. Nightstand warns that Sam's log is old. Ana goes ahead.</li>
-<li><b>Sam passes the log.</b> On Sam's phone, press Pass the log, then Send to the other phone. Now look at Ana's phone.</li>
-<li><b>Maya gets a fever.</b> Close the message, then log a temperature of 101 on either phone.</li>
-<li><b>Someone calls.</b> Read the script, then log the call. Only this clears the alert.</li></ol>
+<li><b>Sam passes the log.</b> On Sam's phone, press Pass the log, then Send to the other phone. Ana's phone now shows the overlap. Close the message and scroll to the storm plan: Sam's doses mean the Zofran may run out.</li>
+<li><b>Maya gets a fever.</b> Log a temperature of 101 on either phone.</li>
+<li><b>Someone calls.</b> Read the script, which now asks what to do with the roads closed. Then log the call. Only this clears the alert.</li></ol>
 <p id="done" class="alert amber" hidden>That is the whole story. One pass showed what neither phone could see alone.</p>
 <button id="reset">Start over</button><a href="index.html">Open the real app</a></section>
 <figure><figcaption>Ana's phone</figcaption><iframe id="ana" title="Ana's phone"></iframe></figure>

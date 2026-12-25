@@ -114,6 +114,30 @@ test('visit summary counts only the chosen days', () => {
   const v = C.visitSummary(st(ev('temp', NOW, { f: 101 }), ev('temp', NOW - 9 * 86400, { f: 103 }), dose('zof', NOW), dose('zof', NOW - 9 * H), ev('sym', NOW, { s: 'nausea', l: 3 }), ev('note', NOW, { x: 'Q?', q: 1 })), NOW, 7);
   eq([v.temps, v.high.f, v.fevers.length, v.meds[0].count, v.symptoms[0].worst, v.questions.length, v.notes.length], [1, 101, 1, 2, 3, 1, 0]);
 });
+const S = (key, v, t = NOW) => ev('set', t, { key, v }), D = 24 * H;
+test('storm supply: doses from any phone come off the count, at the exact edge', () => {
+  const zof = [S('storm', 3), S('left:zof', 9)], a = st(...zof), b = st(...zof, dose('zof', NOW + H, { w: 'b' }));
+  eq([C.supply(a, 'zof', NOW).need, C.supply(a, 'zof', NOW).short], [9, 0]); eq([C.supply(b, 'zof', NOW + H).left, C.supply(b, 'zof', NOW + H).short], [8, 1]);
+  eq(C.supply(st(...zof, dose('zof', NOW - H)), 'zof', NOW).left, 9); eq(C.supply(a, 'tyl', NOW), null);
+});
+test('supply uses the stricter of daily limit and interval, and never goes below zero', () => {
+  eq(C.supply(st(S('left:tyl', 5)), 'tyl', NOW).perDay, 3);
+  eq(C.supply(st(S('left:tyl', 1), dose('tyl', NOW + 1), dose('tyl', NOW + 2)), 'tyl', NOW + 3).left, 0);
+  const d = dose('tyl', NOW + 1); eq(C.supply(st(S('left:tyl', 5), d, ev('void', NOW, { r: d.i })), 'tyl', NOW + 3).left, 5);
+});
+test('a storm ends on time or when someone says so; ticks expire in a week', () => {
+  const s = st(S('storm', 3), S('ready:power', 1)); yes(C.activeStorm(s, NOW + 3 * D - 1)); eq(C.activeStorm(s, NOW + 3 * D), null);
+  eq(C.activeStorm(st(S('storm', 3), S('storm', 0)), NOW), null); yes(C.isReady(s, 'power', NOW)); eq(C.isReady(s, 'power', NOW + 7 * D), null); eq(C.isReady(s, 'co', NOW), null);
+});
+test('cold guard is off unless asked for, runs through day 5, and stays on with no date', () => {
+  const day = n => { const d = new Date((NOW - n * D) * 1000); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+  eq(C.coldGuard(st(), NOW), null); eq([0, 5, 6].map(n => C.coldGuard(st(S('avoidcold', 1), S('last', day(n))), NOW).active), [true, true, false]); yes(C.coldGuard(st(S('avoidcold', 1)), NOW).active);
+});
+test('call script mentions storm, shortage and flu only when logged', () => {
+  const s = C.callScript(st(S('storm', 3), S('left:zof', 2), ev('note', NOW, { x: 'x', v: 1 })), NOW).join(' '); yes(s.includes('winter storm') && s.includes('Zofran (2 left)') && s.includes('antiviral'));
+  const p = C.callScript(st(), NOW).join(' '); yes(!/storm|antiviral|cold/.test(p));
+});
+test('bad winter settings are rejected', () => { for (const [k, v] of [['storm', 99], ['left:zof', -1], ['ready:constructor', 1], ['ready:power', 2], ['avoidcold', 'yes']]) yes(!C.validEvent(S(k, v)), k); });
 test('QR sizes match the published capacity table', () => {
   eq([1, 10, 25, 40].map(capacity), [17, 271, 1273, 2953]); eq(encodeQR('x'.repeat(17)).length, 21); eq(encodeQR('x'.repeat(18)).length, 25);
 });
